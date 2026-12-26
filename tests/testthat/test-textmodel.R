@@ -141,7 +141,7 @@ test_that("methods for textmodel_wordmap works correctly", {
     expect_equal(
         names(map),
         c("model", "data", "weight", "feature", "class",
-          "concatenator", "entropy", "boolean", "call", "version")
+          "concatenator", "entropy", "boolean", "drop_label", "call", "version")
     )
 
     # class association is calculated correctly
@@ -242,10 +242,18 @@ test_that("label and drop_label are working", {
     map2 <- textmodel_wordmap(dfmt, dfmt_label, label = "max")
     expect_equal(names(coef(map2)), c("jp", "in", "pk", "gb"))
     expect_true(all(!is.na(map2$model)))
+    expect_identical(
+        coef(map2, select = c("us", "jp", "cn", "in", "xx")),
+        c(coef(map2)[c("jp", "in")], list(us = NULL, cn = NULL, xx = NULL))
+    )
 
     map3 <- textmodel_wordmap(dfmt, dfmt_label, drop_label = FALSE)
     expect_equal(names(coef(map3)), colnames(dfmt_label))
     expect_true(all(!is.na(map3$model)))
+    expect_error(
+        coef(map3, select = c("us", "jp", "cn", "in", "xx")),
+        "Selected class must be in the model"
+    )
 })
 
 test_that("accuracy() is correct", {
@@ -300,10 +308,18 @@ test_that("coef() and dictionary() are working", {
 
     expect_error(coef(map, n = -1),
                  "The value of n must be between 0 and Inf")
-    expect_error(coef(map, select = "xx"),
-                 "Selected class must be in the model")
+    expect_identical(coef(map, select = "xx"),
+                     list(xx = NULL))
+    expect_identical(coef(map, select = c("us", "gb", "ru", "jp", "xx")),
+                     c(coef(map)[c("us", "ru", "gb")], list(jp = NULL, xx = NULL)))
     expect_error(coef(map, select = character()),
-                 "The length of select must be between 1 and 17")
+                 "The length of select must be between 1 and Inf")
+
+    map_nodrop <- textmodel_wordmap(dfmt, dfmt_dict, drop_label = FALSE)
+    expect_error(coef(map_nodrop, select = "xx"),
+                 "Selected class must be in the model")
+    expect_error(coef(map_nodrop, select = character()),
+                 paste("The length of select must be between 1 and", nrow(map_nodrop$model)))
 
     # TODO: remove as.list()
     lis1 <- as.list(map)
