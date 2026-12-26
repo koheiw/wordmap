@@ -58,6 +58,7 @@ classes and features.}
 \item{concatenator}{the concatenator in \code{x}.}
 \item{entropy}{the scheme to compute entropy weights.}
 \item{boolean}{the use of the Boolean transformation of \code{x}.}
+\item{drop_label}{whether empty columns of \code{y} were dropped.}
 \item{call}{the command used to execute the function.}
 \item{version}{the version of the wordmap package.}
 }

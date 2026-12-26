@@ -51,6 +51,7 @@
 #'   \item{concatenator}{the concatenator in `x`.}
 #'   \item{entropy}{the scheme to compute entropy weights.}
 #'   \item{boolean}{the use of the Boolean transformation of `x`.}
+#'   \item{drop_label}{whether empty columns of `y` were dropped.}
 #'   \item{call}{the command used to execute the function.}
 #'   \item{version}{the version of the wordmap package.}
 #' @export
@@ -197,6 +198,7 @@ textmodel_wordmap.dfm <- function(x, y, label = c("all", "max"), smooth = 0.01,
                    concatenator = meta(x, field = "concatenator", type = "object"),
                    entropy = entropy,
                    boolean = boolean,
+                   drop_label = drop_label,
                    call = try(match.call(sys.function(-1), call = sys.call(-1)), silent = TRUE),
                    version = utils::packageVersion("wordmap"))
     if (entropy != "none")
@@ -233,31 +235,46 @@ summary.textmodel_wordmap <- function(object, n = 10, ...) {
 #' @export
 coef.textmodel_wordmap <- function(object, n = 10, select = NULL, ...) {
 
+    drop_label <- !isFALSE(object$drop_label)
     n <- check_integer(n, min = 0)
-    select <- check_character(select, min_len = 1, max_len = nrow(object$model),
+    select <- check_character(select, min_len = 1,
+                              max_len = if (drop_label) Inf else nrow(object$model),
                               strict = TRUE, allow_null = TRUE)
 
     if (is.null(select)) {
         j <- rep(TRUE, nrow(object$model))
+        missing <- character()
     } else {
-        if (any(!select %in% rownames(object$model)))
+        missing <- setdiff(select, rownames(object$model))
+        if (!drop_label && length(missing))
             stop("Selected class must be in the model", call. = FALSE)
         j <- rownames(object$model) %in% select
     }
 
-    if (is.null(object$weight)){
-        model <- object$model
+    if (any(j)) {
+        if (is.null(object$weight)){
+            model <- object$model
+        } else {
+            model <- object$model * object$weight
+        }
+
+        model <- as(as(as(model, "dMatrix"), "generalMatrix"), "TsparseMatrix")
+        model <- model[j,, drop = FALSE]
+        temp <- model@x
+        names(temp) <- colnames(object$model)[model@j + 1L]
+        result <- split(temp, factor(model@i + 1L, levels = seq_len(nrow(model)),
+                                     labels = rownames(model)))
+        result <- lapply(result, function(x) head(sort(x, decreasing = TRUE), n))
     } else {
-        model <- object$model * object$weight
+        result <- list()
     }
 
-    model <- as(as(as(model, "dMatrix"), "generalMatrix"), "TsparseMatrix")
-    model <- model[j,, drop = FALSE]
-    temp <- model@x
-    names(temp) <- colnames(object$model)[model@j + 1L]
-    result <- split(temp, factor(model@i + 1L, levels = seq_len(nrow(model)),
-                                 labels = rownames(model)))
-    result <- lapply(result, function(x) head(sort(x, decreasing = TRUE), n))
+    if (length(missing)) {
+        empty <- vector("list", length(missing))
+        names(empty) <- missing
+        result <- c(result, empty)
+    }
+
     return(result)
 }
 
